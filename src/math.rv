@@ -1,0 +1,279 @@
+# RV32IM. Signed Q48 pairs low:high. Intermediate products use four limbs.
+org 0x48000b60
+signs:
+ xor a7 a1 a3
+ bge a1 z pos1
+ sub a0 z a0
+ sltu t0 z a0
+ sub a1 z a1
+ sub a1 a1 t0
+pos1:
+ bge a3 z pos2
+ sub a2 z a2
+ sltu t0 z a2
+ sub a3 z a3
+ sub a3 a3 t0
+pos2:
+ ret
+signed:
+ bge a7 z pos2
+ sub a0 z a0
+ sltu t0 z a0
+ sub a1 z a1
+ sub a1 a1 t0
+ ret
+
+mulq:
+ mv a6 ra
+ call signs
+ mulhu t0 a0 a2
+ mul t1 a1 a3
+ mulhu t2 a1 a3
+ mul t3 a0 a3
+ mulhu t4 a0 a3
+ mul t5 a1 a2
+ mulhu t6 a1 a2
+ add t0 t0 t3
+ sltu t3 t0 t3
+ add t0 t0 t5
+ sltu t5 t0 t5
+ add t4 t4 t3
+ add t6 t6 t5
+ add t1 t1 t4
+ sltu t4 t1 t4
+ add t2 t2 t4
+ add t1 t1 t6
+ sltu t6 t1 t6
+ add t2 t2 t6
+ srli t3 t0 15
+ andi t3 t3 1
+ srli t0 t0 16
+ slli a0 t1 16
+ or a0 a0 t0
+ srli a1 t1 16
+ slli t2 t2 16
+ or a1 a1 t2
+ add a0 a0 t3
+ sltu t3 a0 t3
+ add a1 a1 t3
+ mv ra a6
+ j signed
+
+# (a0:a1 << a4) / a2:a3 rounded to nearest, half away from zero
+divide:
+ mv a6 ra
+ call signs
+ li t0 0
+ li t1 0
+ li t2 0
+ li t3 0
+ addi a4 a4 64
+divloop:
+ srli t4 t0 31
+ slli t1 t1 1
+ or t1 t1 t4
+ srli t4 a1 31
+ slli t0 t0 1
+ or t0 t0 t4
+ srli t4 a0 31
+ slli a1 a1 1
+ or a1 a1 t4
+ slli a0 a0 1
+ srli t4 t2 31
+ slli t3 t3 1
+ or t3 t3 t4
+ slli t2 t2 1
+ bltu t1 a3 less
+ bltu a3 t1 take
+ bltu t0 a2 less
+take:
+ sltu t4 t0 a2
+ sub t0 t0 a2
+ sub t1 t1 a3
+ sub t1 t1 t4
+ ori t2 t2 1
+less:
+ addi a4 a4 -1
+ bne a4 z divloop
+ srli t4 t0 31
+ slli t1 t1 1
+ or t1 t1 t4
+ slli t0 t0 1
+ bltu t1 a3 down
+ bltu a3 t1 up
+ bltu t0 a2 down
+up:
+ addi t2 t2 1
+ sltiu t4 t2 1
+ add t3 t3 t4
+down:
+ mv a0 t2
+ mv a1 t3
+ mv ra a6
+ j signed
+
+# a0..1=x, a2=0 cosine, 1 sine, 2 exponential.
+series:
+ push 48 ra s0 s1 s2 s3 s4 s5 s6
+ mv s0 a0
+ mv s1 a1
+ mv s2 a2
+ li s3 1
+ beq s2 s3 odd
+ li a0 0
+ li a1 65536
+ j serinit
+odd:
+ li s3 2
+serinit:
+ mv s4 a0
+ mv s5 a1
+ li s6 2
+serloop:
+ mv a2 s0
+ mv a3 s1
+ call mulq
+ beq s2 s6 expstep
+ mv a2 s0
+ mv a3 s1
+ call mulq
+ addi a2 s3 1
+ mul a2 a2 s3
+ sub a2 z a2
+ li a3 -1
+ addi s3 s3 2
+ j serdiv
+expstep:
+ mv a2 s3
+ li a3 0
+ addi s3 s3 1
+serdiv:
+ li a4 0
+ call divide
+ add s4 s4 a0
+ sltu t0 s4 a0
+ add s5 s5 a1
+ add s5 s5 t0
+ or t0 a0 a1
+ beq t0 z serdone
+ li t0 26
+ blt s3 t0 serloop
+serdone:
+ mv a0 s4
+ mv a1 s5
+ pop 48 ra s0 s1 s2 s3 s4 s5 s6
+ ret
+
+# convert Q8.8 to nearest hundredth, signed
+hundred:
+ li t0 100
+ mul a0 a0 t0
+ addi a0 a0 128
+ srai a0 a0 8
+ ret
+
+# a0 = f Hz, a1 = Q in Q8.8, a2 = gain Q8.8, a3 = aligned destination
+band:
+ push 64 ra s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11
+ mv s0 a3
+ mv s1 a0
+ mv s2 a1
+ mv a0 a2
+ call hundred
+ li t0 3735995190
+ li t1 154523
+ srai t2 a0 31
+ mulhu a1 a0 t0
+ mul t2 t2 t0
+ add a1 a1 t2
+ mul t1 t1 a0
+ add a1 a1 t1
+ mul a0 a0 t0
+ li a2 4096
+ li a3 0
+ li a4 0
+ call divide
+ li a2 2
+ call series
+ mv s3 a0
+ mv s4 a1
+ li t0 1022392851
+ li t1 70276
+ mulhu a1 s1 t0
+ mul t1 t1 s1
+ add a1 a1 t1
+ mul a0 s1 t0
+ li a2 16384
+ li a3 0
+ li a4 0
+ call divide
+ mv s5 a0
+ mv s6 a1
+ li a2 0
+ call series
+ mv s7 a0
+ mv s8 a1
+ mv a0 s5
+ mv a1 s6
+ li a2 1
+ call series
+ li t0 50
+ mulhu t1 a0 t0
+ mul a1 a1 t0
+ add s6 a1 t1
+ mul s5 a0 t0
+ mv a0 s2
+ call hundred
+ mv a2 a0
+ mv a0 s5
+ mv a1 s6
+ li a3 0
+ li a4 0
+ call divide
+ mv s5 a0
+ mv s6 a1
+ mv a2 s3
+ mv a3 s4
+ call mulq
+ mv s9 a0
+ mv s10 a1
+ mv a0 s5
+ mv a1 s6
+ mv a2 s3
+ mv a3 s4
+ li a4 48
+ call divide
+ li s11 65536
+ mv s1 a0
+ add s2 a1 s11
+ mv a0 s9
+ add a1 s10 s11
+ call coef
+ sw a0 s0 0
+ slli a0 s7 1
+ srli t0 s7 31
+ slli a1 s8 1
+ or a1 a1 t0
+ call coef
+ sw a0 s0 12
+ sub t0 z a0
+ sw t0 s0 4
+ sub a0 z s9
+ sltu t0 z s9
+ sub a1 s11 s10
+ sub a1 a1 t0
+ call coef
+ sw a0 s0 8
+ mv a0 s1
+ sub a1 s2 s11
+ sub a1 a1 s11
+ call coef
+ sw a0 s0 16
+ pop 64 ra s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11
+ ret
+coef:
+ mv a2 s1
+ mv a3 s2
+ li a4 30
+ j divide
+mathend:

@@ -1,0 +1,781 @@
+# Code at the previously exercised header gap. No direct flash commands.
+org 0x48000100
+# Called before stock report handling. Button objects +5..7 carry state.
+press:
+ li t0 0x1262a4
+ beq a0 t0 positive
+ addi t1 t0 -44
+ beq a0 t1 negative
+ lbu t1 a0 4
+ addi t1 t1 -40
+ bne t1 z passthrough
+ sb z t0 5
+ j passthrough
+negative:
+ li t1 1
+ j event
+positive:
+ li t1 0
+event:
+ lbu t2 t0 -39
+ bne t2 z passthrough
+ raw 0x8cffa7ab
+ lbu t2 t0 5
+ beq t2 z start
+ lhu t3 t0 6
+ lhu t4 t0 -38
+ slli t4 t4 16
+ or t3 t3 t4
+ sub t3 a5 t3
+ sltiu t3 t3 301
+ beq t3 z start
+ slli t2 t2 1
+ add t2 t2 t1
+ li t3 10
+ beq t2 t3 toggle
+ li t3 18
+ beq t2 t3 toggle
+ li t3 19
+ beq t2 t3 slotA
+ li t3 28
+ beq t2 t3 slotB
+ li t3 11
+ beq t2 t3 minus2
+ li t3 15
+ beq t2 t3 minus2
+ li t3 29
+ beq t2 t3 plusminus
+ li t3 6
+ beq t2 t3 start
+ li t3 8
+ bne t2 t3 retain
+ li t2 4
+ j retain
+minus2:
+ li t2 7
+ j retain
+plusminus:
+ li t2 5
+ j retain
+start:
+ addi t2 t1 2
+ sh a5 t0 6
+ srli t3 a5 16
+ sh t3 t0 -38
+retain:
+ sb t2 t0 5
+ j passthrough
+toggle:
+ li t2 81
+ j queue
+slotA:
+ li t2 82
+ j queue
+slotB:
+ li t2 83
+queue:
+ sb z t0 5
+ li t1 0x12361c
+ lw t3 t1 0
+ bne t3 z passthrough
+ sb t2 t0 -39
+ li t3 1
+ sw t3 t1 0
+passthrough:
+ raw 0xce061101
+ j 0x48002744
+
+# Foreground consumer of the flag. Original function gets normal Hub requests.
+dispatch:
+ lw a5 a0 20
+ beq a5 z normalreturn
+ li t0 0x123608
+ bne a0 t0 normal
+ li t0 0x12627d
+ lbu t1 t0 0
+ addi t2 t1 -81
+ sltiu t2 t2 3
+ beq t2 z normal
+ li t2 0x126630
+ bne a1 t2 normal
+ push 16 ra s0 s1
+ mv s0 a0
+ mv s1 a1
+ sw z s0 20
+ mv a0 a1
+ mv a1 t1
+ call manage
+ li t0 0x12627d
+ lbu t1 t0 0
+ li t2 101
+ beq t1 t2 serviced
+ sb z t0 0
+ beq a0 z serviced
+ sw a0 sp 0
+ li t1 100
+ sb t1 t0 0
+ mv a0 s0
+ mv a1 s1
+ call 0x48001af0
+ lw t1 sp 0
+ call publish
+ li t0 0x12627d
+ sb z t0 0
+serviced:
+ pop 16 ra s0 s1
+ ret
+normal:
+ j 0x48001af0
+normalreturn:
+ j foreground
+# Synthetic gesture only. Route reconstructed coefficients to the stock DSP.
+route:
+ li t0 0x12627d
+ lbu t1 t0 0
+ addi t1 t1 -100
+ bne t1 z stockroute
+ sb z t0 0
+ push 16 ra s5
+ # Same digital gain routine and channel pointers as the Hub write handler.
+ li s5 0x1232c8
+ lh a0 s5 50
+ lh a1 s5 34
+ lh a2 s5 36
+ li a3 0x1235b0
+ call 0x480061ec
+ lh a0 s5 52
+ lh a1 s5 34
+ lh a2 s5 36
+ li a3 0x1235b4
+ call 0x480061ec
+ pop 16 ra s5
+ addi s0 s0 16
+ j 0x48001b50
+stockroute:
+ bltu a5 a4 skip
+ j 0x48001b36
+skip:
+ j 0x48001b5c
+
+# ILM call to initialiser. Original loader still follows this call.
+boot:
+ push 16 ra s0
+ mv s0 a0
+ li t0 0x13fe20
+ addi t1 t0 96
+clear_audio:
+ sw z t0 0
+ addi t0 t0 4
+ bne t0 t1 clear_audio
+ call 0x48006430
+ mv a0 s0
+ li a1 84
+ call manage
+ pop 16 ra s0
+ li a0 0
+ ret
+# ILM save entry hook. Replay displaced instructions in native_save.
+hubsave:
+ li t0 0x12627d
+ lbu t1 t0 0
+ bne t1 z busy
+ li t1 99
+ sb t1 t0 0
+ push 16 ra
+ li a1 85
+ call manage
+ pop 16 ra
+ li t0 0x12627d
+ lbu t1 t0 0
+ li t2 101
+ beq t1 t2 busy
+ sb z t0 0
+busy:
+ li a0 0
+ ret
+
+
+# 476-byte image at sp, 224-byte scratch curve at sp+476.
+# 81 toggle, 82 save A, 83 save B, 84 boot, 85 Hub save.
+manage:
+ push 752 ra s0 s1 s2 s3 s4
+ mv s0 a0
+ mv s1 a1
+ addi s2 sp 476
+ li s3 0
+ li s4 0x126630
+ bne s0 s4 finish
+ # Clear first buffer so a failed read cannot reuse old stack data.
+ mv t0 sp
+clearbuf:
+ sw z t0 0
+ addi t0 t0 4
+ bne t0 s2 clearbuf
+ mv a2 sp
+ li a0 0x80000
+ li a1 476
+ call read_locked
+ bne a0 z finish
+ li t0 84
+ beq s1 t0 classify
+ mv a0 sp
+ call compare_nv
+ beq a0 z finish
+classify:
+ mv a0 sp
+ call markers
+ beq a0 z rescue
+ lhu t0 sp 12
+ li t1 0x4142
+ bne t0 t1 legacy
+ lw t0 sp 16
+ li t1 0x31424152
+ bne t0 t1 finish
+ addi a0 sp 16
+ li a1 220
+ call crc
+ lw t0 sp 236
+ bne t0 a0 finish
+ # Cross-check the current slot against outer index and gains.
+ lhu t0 sp 14
+ lhu t1 sp 208
+ bne t0 t1 finish
+ lhu t0 sp 472
+ lhu t1 sp 210
+ bne t0 t1 finish
+ lhu t0 sp 10
+ lhu t1 sp 212
+ bne t0 t1 finish
+ li s3 1
+ j choose
+# Only a toggle uses rescue. Explicit A with FPS2 may enter recovery.
+# No writes to FF from boot, normal toggle, B, or Hub alone.
+rescue:
+ addi t0 s1 -81
+ sltiu t0 t0 2
+ beq t0 z finish
+ mv t0 sp
+ li t1 -1
+check_ff:
+ lw t2 t0 0
+ bne t2 t1 finish
+ addi t0 t0 4
+ bne t0 s2 check_ff
+ li t0 81
+ beq s1 t0 seed
+ j recover
+legacy:
+ li t1 2
+ bne t0 t1 finish
+ li t0 84
+ beq s1 t0 finish
+ mv a0 sp
+ call valid_curve
+ beq a0 z finish
+ li t0 85
+ bne s1 t0 seed
+ mv a0 s0
+ mv a1 sp
+ li a2 476
+ call equal
+ bne a0 z finish
+seed:
+ sw z sp 216
+ sw z sp 220
+ sw z sp 224
+ sw z sp 228
+ sw z sp 232
+ addi a0 sp 16
+ li a1 defaults
+ li a2 136
+ call copy
+choose:
+ addi s4 sp 152
+ li t0 84
+ beq s1 t0 restore
+ li t0 81
+ beq s1 t0 swap
+ li t0 82
+ bne s1 t0 testB
+ addi s4 sp 20
+ j store
+testB:
+ li t0 83
+ bne s1 t0 store
+ addi s4 sp 86
+store:
+ li t0 85
+ bne s1 t0 store_normal
+ call aux_same
+ bne a0 z finish
+store_normal:
+ mv a0 s0
+ call markers
+ beq a0 z finish
+ lhu t0 s0 12
+ li t1 2
+ bne t0 t1 finish
+ # A no-op requires an exact match of both slots affected, index and
+ # gains (already cross-checked), and every other mutable byte.
+ beq s3 z capture
+ call encode_live
+ mv a0 s2
+ mv a1 s4
+ li a2 66
+ call equal
+ beq a0 z capture
+ mv a0 s2
+ addi a1 sp 152
+ li a2 66
+ call equal
+ beq a0 z capture
+ mv a0 sp
+ mv a1 s0
+ li a2 12
+ call equal
+ beq a0 z capture
+ addi a0 sp 240
+ addi a1 s0 240
+ li a2 236
+ call equal
+ beq a0 z capture
+ # Already saved. Verify coefficients too, then confirm without an erase.
+ mv a0 s0
+ call valid_curve
+ bne a0 z notify_save
+ j finish
+capture:
+ mv a0 s0
+ mv a1 s4
+ call encode
+ mv a0 s4
+ mv a1 s2
+ call decode
+ beq a0 z finish
+ mv a0 s2
+ addi a1 s0 16
+ li a2 224
+ call equal
+ beq a0 z finish
+ # Reject changes of metadata or gains during reconstruction.
+ call encode_live
+ mv a0 s2
+ mv a1 s4
+ li a2 66
+ call equal
+ beq a0 z finish
+ bne s3 z compact
+ li t0 85
+ beq s1 t0 plain
+compact:
+ # A or B becomes current as well.
+ addi a0 sp 152
+ mv a1 s4
+ li a2 66
+ call copy
+ # Preserve all non-PEQ fields from the live record, like the native save.
+ mv a0 sp
+ mv a1 s0
+ li a2 16
+ call copy
+ addi a0 sp 240
+ addi a1 s0 240
+ li a2 236
+ call copy
+ li t0 0x4142
+ sh t0 sp 12
+ addi a0 sp 16
+ li a1 220
+ call crc
+ sw a0 sp 236
+ j commit
+plain:
+ mv a0 sp
+ mv a1 s0
+ li a2 476
+ call copy
+ mv a0 s0
+ j program
+commit:
+ mv a0 sp
+program:
+ raw 0x30047a73
+ call native_save
+ andi s4 s4 8
+ raw 0x300a2073
+ mv a0 sp
+ call compare_nv
+ bne a0 z confirmed
+ # Latch failures in the gesture state. No automatic retries.
+ li t0 0x12627d
+ li t1 101
+ sb t1 t0 0
+ j finish
+confirmed:
+ li t0 2
+ bne s3 t0 notify_save
+ sh t0 s0 4
+ sh t0 s0 12
+ sh t0 s0 470
+notify_save:
+ addi t1 s1 -81
+ addi t0 t1 -1
+ sltiu t0 t0 2
+ beq t0 z finish
+ addi t1 t1 4
+ call publish
+ j finish
+swap:
+ # Match by parameters including gains, not merely the EQ index.
+ call encode_live
+ addi s4 sp 20
+ mv a0 s2
+ mv a1 s4
+ li a2 66
+ call equal
+ beq a0 z restore
+ addi s4 sp 86
+restore:
+ mv a0 s4
+ mv a1 s2
+ call decode
+ beq a0 z finish
+ # Restore exact metadata and gains. During boot native gain restore follows.
+ addi a0 s0 16
+ mv a1 s2
+ li a2 224
+ call copy
+ lhu t0 s4 56
+ sh t0 s0 14
+ lh t0 s4 58
+ sh t0 s0 472
+ lh t0 s4 60
+ sh t0 s0 10
+ li t0 2
+ sh t0 s0 12
+ li t0 84
+ beq s1 t0 finish
+ addi t0 sp 20
+ sub a0 s4 t0
+ sltu a0 z a0
+ addi a0 a0 1
+ j finished
+finish:
+ li a0 0
+finished:
+ pop 752 ra s0 s1 s2 s3 s4
+ ret
+
+# Wire slot: 56 bytes of column-major metadata, index, pre, global, mask.
+encode_live:
+ mv a0 s0
+ mv a1 s2
+encode:
+ lhu t0 a0 14
+ sh t0 a1 56
+ lhu t0 a0 472
+ sh t0 a1 58
+ lhu t0 a0 10
+ sh t0 a1 60
+ lhu t0 a0 16
+ sh t0 a1 62
+ lhu t0 a0 18
+ sh t0 a1 64
+ mv t0 a0
+ mv a0 a1
+ addi a1 t0 180
+ li a2 56
+ j copy
+decode:
+ push 32 ra s0 s1 s2 s3 s4 s5
+ mv s0 a0
+ mv s1 a1
+ lhu t0 s0 56
+ li t1 7
+ beq t0 t1 indexok
+ sltiu t0 t0 5
+ beq t0 z invalid
+indexok:
+ lh t0 s0 58
+ li t1 -6144
+ blt t0 t1 invalid
+ blt z t0 invalid
+ lh t0 s0 60
+ blt t0 t1 invalid
+ blt z t0 invalid
+ lhu t0 s0 62
+ sh t0 s1 0
+ lhu t0 s0 64
+ sh t0 s1 2
+ sw z s1 220
+ addi a0 s1 164
+ mv a1 s0
+ li a2 56
+ call copy
+ li s2 0
+ addi s3 s1 4
+ mv s4 s0
+decodeband:
+ add t0 s0 s2
+ lbu t0 t0 48
+ addi t0 t0 -2
+ bne t0 z invalid
+ lhu a0 s4 0
+ lhu a1 s4 16
+ lh a2 s4 32
+ mv a3 s3
+ li t0 20
+ bltu a0 t0 invalid
+ li t0 20000
+ bltu t0 a0 invalid
+ # Refuse metadata that cannot round-trip through hundredths.
+ mv a4 a0
+ mv a0 a1
+ call canonical
+ bne a0 z invalid
+ mv a0 a2
+ call canonical
+ bne a0 z invalid
+ mv a0 a4
+ li t0 25
+ bltu a1 t0 invalid
+ li t0 4096
+ bltu t0 a1 invalid
+ li t0 -6144
+ blt a2 t0 invalid
+ li t0 6144
+ blt t0 a2 invalid
+ call band
+ addi s3 s3 20
+ addi s4 s4 2
+ addi s2 s2 1
+ li t0 8
+ bne s2 t0 decodeband
+ li a0 1
+ j decoded
+invalid:
+ li a0 0
+decoded:
+ pop 32 ra s0 s1 s2 s3 s4 s5
+ ret
+copy:
+ lbu t0 a1 0
+ sb t0 a0 0
+ addi a1 a1 1
+ addi a0 a0 1
+ addi a2 a2 -1
+ bne a2 z copy
+ ret
+equal:
+ lbu t0 a0 0
+ lbu t1 a1 0
+ bne t0 t1 different
+ addi a0 a0 1
+ addi a1 a1 1
+ addi a2 a2 -1
+ bne a2 z equal
+same:
+ li a0 1
+ ret
+different:
+ li a0 0
+ ret
+crc:
+ li t0 -1
+ li t1 0xedb88320
+crcbyte:
+ lbu t2 a0 0
+ xor t0 t0 t2
+ li t3 8
+crcbit:
+ andi t2 t0 1
+ sub t2 z t2
+ and t2 t2 t1
+ srli t0 t0 1
+ xor t0 t0 t2
+ addi t3 t3 -1
+ bne t3 z crcbit
+ addi a0 a0 1
+ addi a1 a1 -1
+ bne a1 z crcbyte
+ xori a0 t0 -1
+ ret
+canonical:
+ # Check |100*value - 256*nearest_hundredth| <= 50 (Q8.8).
+ li t0 100
+ mul t1 a0 t0
+ addi t1 t1 128
+ andi t1 t1 255
+ addi t1 t1 -78
+ sltiu a0 t1 101
+ xori a0 a0 1
+ ret
+markers:
+ li t1 2
+ # Accept 32-bit marker 1 (captured FPS2) or 2 only.
+ lw t0 a0 0
+ addi t0 t0 -1
+ bgeu t0 t1 different
+ lw t0 a0 4
+ bne t0 t1 different
+ lhu t0 a0 240
+ bne t0 t1 different
+ lhu t0 a0 466
+ bne t0 t1 different
+ lhu t0 a0 470
+ bne t0 t1 different
+ j same
+valid_curve:
+ push 80 ra s5
+ mv s5 a0
+ mv a1 sp
+ call encode
+ mv a0 sp
+ mv a1 s2
+ call decode
+ beq a0 z curve_done
+ addi a0 s5 16
+ mv a1 s2
+ li a2 224
+ call equal
+curve_done:
+ pop 80 ra s5
+ ret
+# Reuse scratch. Each read must replace every inverted byte.
+compare_nv:
+ push 16 ra s5 s6 s7
+ mv s5 a0
+ li s6 0x80000
+ li s7 240
+piece:
+ mv a0 s5
+ mv t0 s2
+ add t1 s2 s7
+invert:
+ lw t2 a0 0
+ xori t2 t2 -1
+ sw t2 t0 0
+ addi a0 a0 4
+ addi t0 t0 4
+ bne t0 t1 invert
+ mv a0 s6
+ mv a1 s7
+ mv a2 s2
+ call read_locked
+ bne a0 z failed
+ mv a0 s5
+ mv a1 s2
+ mv a2 s7
+ call equal
+ beq a0 z compared
+ add s5 s5 s7
+ add s6 s6 s7
+ addi s7 s7 -4
+ li t0 236
+ beq s7 t0 piece
+ j compared
+failed:
+ li a0 0
+compared:
+ pop 16 ra s5 s6 s7
+ ret
+endcode:
+
+org 0x4800b434
+defaults:
+org 0x4800b4bc
+ref_fps2:
+org 0x4800b698
+sine:
+org 0x4800b758
+native_save:
+ raw 0xc6061141
+ raw 0xc226c422
+ xj 0x1ed0
+# s2 is manage.sp + 476. Its 240-byte scratch ends just below
+# these two words. First saved register of manage is at sp + 728.
+read_locked:
+ sw ra s2 240
+ sw s5 s2 244
+ raw 0x30047af3
+ xcall 0x1fec
+ andi s5 s5 8
+ raw 0x300aa073
+ lw s5 s2 244
+ lw ra s2 240
+ ret
+aux_same:
+ push 16 ra
+ addi a0 sp 16
+ mv a1 s0
+ li a2 10
+ call equal
+ beq a0 z aux_end
+ addi a0 sp 256
+ addi a1 s0 240
+ li a2 232
+ call equal
+ beq a0 z aux_end
+ lhu t0 sp 490
+ lhu t1 s0 474
+ xor t0 t0 t1
+ sltiu a0 t0 1
+aux_end:
+ pop 16 ra
+ ret
+recover:
+ mv t0 s0
+ li t1 ref_fps2
+ li t2 0
+check_ref:
+ lhu t3 t0 0
+ lhu t4 t1 0
+ beq t3 t4 next_ref
+ li t5 1
+ bne t3 t5 reject_ref
+ li t5 4
+ beq t2 t5 next_ref
+ li t5 12
+ beq t2 t5 next_ref
+ li t5 470
+ bne t2 t5 reject_ref
+next_ref:
+ addi t0 t0 2
+ addi t1 t1 2
+ addi t2 t2 2
+ li t5 476
+ bne t2 t5 check_ref
+ # Check FF again immediately before preparing the single compact commit.
+ mv a0 sp
+ call compare_nv
+ beq a0 z reject_ref
+ mv a0 sp
+ li a1 ref_fps2
+ li a2 476
+ call copy
+ li t0 0x4142
+ sh t0 sp 12
+ addi a0 sp 16
+ li a1 defaults
+ li a2 136
+ call copy
+ li a0 ref_fps2
+ addi a1 sp 20
+ call encode
+ li a0 ref_fps2
+ addi a1 sp 152
+ call encode
+ sw z sp 220
+ sw z sp 224
+ sw z sp 228
+ sw z sp 232
+ sh z sp 218
+ addi a0 sp 16
+ li a1 220
+ call crc
+ sw a0 sp 236
+ li s3 2
+ j commit
+reject_ref:
+ j finish
+end_recovery:

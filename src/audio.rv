@@ -1,0 +1,458 @@
+# RC3 integrated. Private memory S inside main's non-returning stack frame.
+# S=0x13fe20. Local DMA payload = S+96. No static USB buffer alias.
+# +0 pulses +4 position +8 phase +12 pitch flag +16 state (0 off,1 wait,2 USB,3 local)
+# +20 last tick +24 sample rate +28 DMA owner (0 none,1 submitted,2 locked)
+# +32 local playback context for the stock completion routine, +56 its count
+# +36 completed blocks +40 captured stream state +44 frame allowance
+# +48 local gain L +52 gain R +60 reserved. Nobody posts on boot.
+# t1=1,2 for toggle or 5,6 for save after readback.
+publish:
+ li t0 0x13fe20
+ sw z t0 16
+ andi t2 t1 3
+ sw t2 t0 0
+ sw z t0 4
+ sw z t0 8
+ andi t2 t1 4
+ sw t2 t0 12
+ raw 0x8cffa7ab
+ sw a5 t0 20
+ raw 0x7197970b
+ lw t2 a4 0
+ sw t2 t0 24
+ li t2 1200
+ sw t2 t0 44
+ sw z t0 60
+ li t2 1
+ sw t2 t0 16
+ ret
+
+# Returns step in a3 (0 disabled). Gains from the same path used at 111DC.
+# Check both channels, host volume floor, and no rate change.
+step:
+ li a3 0
+ beq a4 z step_ret
+ beq a5 z step_ret
+ raw 0x7197970b
+ lh t0 a4 34
+ lh t1 a4 50
+ bge t0 t1 step_ret
+ lh t1 a4 52
+ bge t0 t1 step_ret
+ lw t1 a4 0
+ lw t0 a2 24
+ bne t0 t1 step_ret
+ li t0 96000
+ beq t1 t0 high
+ li t0 48000
+ beq t1 t0 base
+ li t0 44100
+ bne t1 t0 step_ret
+base:
+ li a3 2
+ ret
+high:
+ li a3 1
+step_ret:
+ ret
+
+# Recreate displaced pointer op then tail to original gain. If no event
+# only t0 and t1 change, both immediately overwritten by the gain loop.
+usb:
+ raw 0x4f92150b
+ li t0 0x13fe20
+ lw t1 t0 16
+ beq t1 z gain
+ addi t1 t1 -3
+ bne t1 z usb_active
+ # Host resumed. Never reuse its buffer for local audio.
+ sw z t0 16
+ j gain
+usb_active:
+ push 64 ra a0 a1 a2 a3 a4 a5 a6 a7 t2 t3 t4 t5 t6
+ mv a2 t0
+ addi t0 a1 -1
+ sltiu t0 t0 96
+ beq t0 z usb_cancel
+ call step
+ beq a3 z usb_cancel
+ raw 0x8cffa7ab
+ lw t1 a2 20
+ sub t1 a5 t1
+ sltiu t1 t1 5
+ beq t1 z usb_cancel
+ sw a5 a2 20
+ li t0 2
+ sw t0 a2 16
+ li t0 0x123608
+ lw t1 t0 0
+ addi t1 t1 -1
+ bne t1 z usb_wait
+ lw t1 t0 44
+ addi t1 t1 -1
+ bne t1 z usb_wait
+ lw t1 t0 24
+ sltiu t1 t1 500
+ bne t1 z usb_wait
+ call render
+ lw t1 a2 0
+ bne t1 z usb_leave
+ j usb_cancel
+usb_wait:
+ lw t0 a2 44
+ addi t0 t0 -1
+ sw t0 a2 44
+ bne t0 z usb_leave
+usb_cancel:
+ sw z a2 16
+usb_leave:
+ pop 64 ra a0 a1 a2 a3 a4 a5 a6 a7 t2 t3 t4 t5 t6
+gain:
+ xj 0x5934
+
+# IRQ hook at DF04 after channel-2 acknowledgement. The original JAL
+# at DF0C is never changed. Real completion, matching descriptor only.
+irq2:
+ raw 0x2149958b
+ raw 0x2589950b
+ li t0 0x13fe20
+ lw t1 t0 28
+ addi t1 t1 -1
+ bne t1 z irq_tail
+ li t1 0x20020200
+ lw t2 t1 0
+ addi a2 t0 96
+ bne t2 a2 irq_foreign
+ lw t2 t1 8
+ li a2 0x20170024
+ bne t2 a2 irq_foreign
+ lw t2 t1 16
+ li a2 383
+ bne t2 a2 irq_foreign
+ lw t2 t1 24
+ slli t2 t2 16
+ srli t2 t2 16
+ bltu t2 a2 irq_foreign
+ sw z t0 28
+ lw t1 t0 16
+ addi t1 t1 -3
+ bne t1 z irq_tail
+ lw t1 a0 0
+ lw t2 t0 40
+ bne t1 t2 irq_cancel
+ lw t2 a0 44
+ addi t2 t2 -1
+ bne t2 z irq_cancel
+ lw t2 a0 8
+ bne t2 z irq_cancel
+ lw t2 t0 36
+ addi t2 t2 1
+ sw t2 t0 36
+ # If USB is in state 1 it owns the stock counter. Otherwise use
+ # a separate context so we never change the host stream state.
+ addi t1 t1 -1
+ beq t1 z irq_tail
+ addi a0 t0 32
+irq_tail:
+ ret
+irq_foreign:
+ li t1 2
+ sw t1 t0 28
+irq_cancel:
+ sw z t0 16
+ ret
+
+# Foreground path at the original no-work return. Always yield after
+# one call. There is no spin, polling delay, or hardware clock override.
+foreground:
+ li t0 0x13fe20
+ lw t1 t0 16
+ beq t1 z fastret
+ li t2 0x123608
+ bne a0 t2 fastret
+ raw 0x8cffa7ab
+ lw t2 t0 20
+ sub a5 a5 t2
+ sltiu t2 a5 5
+ beq t2 z expired
+ addi t2 t1 -2
+ beq t2 z fastret
+ lw t2 t0 28
+ bne t2 z fastret
+ addi t2 t1 -1
+ bne t2 z refill
+ sltiu t2 a5 2
+ bne t2 z fastret
+ # Wait for first USB sample before electing local. Mask only for
+ # transition, to avoid claiming a pending request taken by USB.
+ raw 0x30047e73
+ lw t1 t0 16
+ addi t1 t1 -1
+ bne t1 z reenable
+ lw t1 a0 0
+ sw t1 t0 40
+ lw t1 a0 24
+ sw t1 t0 56
+ li t1 1
+ sw t1 t0 32
+ sw z t0 36
+ li t1 3
+ sw t1 t0 16
+reenable:
+ andi t3 t3 8
+ raw 0x300e2073
+ ret
+expired:
+ sw z t0 16
+fastret:
+ ret
+# Verify D state and the DMA readiness condition checked by 112AC.
+# Caller holds S in s0. Exit without touching MMIO when not ready.
+eligible:
+ lw t0 s0 16
+ addi t0 t0 -3
+ bne t0 z no
+ lw t0 s0 28
+ bne t0 z no
+ raw 0x2589978b
+ li t0 0x123608
+ bne a5 t0 no
+ lw t0 a5 0
+ lw t1 s0 40
+ bne t0 t1 no
+ beq t0 z no
+ sltiu t1 t0 5
+ beq t1 z no
+ addi t0 t0 -2
+ beq t0 z no
+ lw t0 a5 44
+ addi t0 t0 -1
+ bne t0 z no
+ lw t0 a5 8
+ bne t0 z no
+ lw t0 a5 4
+ bne t0 z no
+ # 5C40 config bits, not treated as a clock measurement.
+ li t0 0x20003000
+ lw t1 t0 0
+ srli t1 t1 23
+ andi t1 t1 1
+ beq t1 z no
+ li t0 0x20002000
+ lw t1 t0 116
+ andi t1 t1 1
+ beq t1 z no
+ li t0 0x20020200
+ lw t1 t0 24
+ lw t2 t0 16
+ slli t1 t1 16
+ srli t1 t1 16
+ slli t2 t2 16
+ srli t2 t2 16
+ bltu t1 t2 no
+ li t0 0x20021000
+ lw t1 t0 8
+ andi t1 t1 4
+ bne t1 z no
+ li a0 1
+ ret
+no:
+ li a0 0
+ ret
+refill:
+ push 32 ra s0 s1 s2
+ mv s0 t0
+ mv s1 a0
+ call eligible
+ beq a0 z cancel
+ lw t0 s0 44
+ beq t0 z cancel
+ addi t0 t0 -1
+ sw t0 s0 44
+ raw 0x1fc9970b
+ lw a5 a4 8
+ lw a4 a4 4
+ sw a4 s0 48
+ sw a5 s0 52
+ mv a2 s0
+ call step
+ beq a3 z cancel
+ addi a0 s0 96
+ mv t0 a0
+ addi t1 t0 384
+zeros:
+ sw z t0 0
+ addi t0 t0 4
+ bne t0 t1 zeros
+ # First send silence and require real IRQs. Use the stock warmup
+ # of 500 completions if the output was not already running.
+ lw t0 s0 36
+ sltiu t0 t0 3
+ bne t0 z precall
+ lw t0 s1 24
+ sltiu t0 t0 500
+ beq t0 z warmed
+ lw t0 s0 56
+ sltiu t0 t0 500
+ bne t0 z precall
+warmed:
+ # Do not synthesize locally unless the two native enable writes
+ # are also visible. This is still not a physical clock measurement.
+ li t0 0x20138000
+ lw t0 t0 8
+ andi t0 t0 3
+ addi t0 t0 -3
+ bne t0 z cancel
+ li t0 0x20131000
+ lw t0 t0 0
+ srli t0 t0 16
+ li t1 65535
+ bne t0 t1 cancel
+ li a1 48
+ call render
+ addi a0 s0 96
+ li a1 48
+ li a2 0
+ li a3 0
+ lw a4 s0 48
+ lw a5 s0 52
+ xcall 0x5934
+precall:
+ # User audio can preempt rendering. Re-check all launch conditions
+ # under MIE masking. Never hold the mask during synthesis.
+ raw 0x30047973
+ call eligible
+ beq a0 z masked_abort
+ raw 0x1fc9970b
+ lw t0 a4 4
+ lw t1 s0 48
+ bne t0 t1 masked_abort
+ lw t0 a4 8
+ lw t1 s0 52
+ bne t0 t1 masked_abort
+ raw 0x7197970b
+ lw t0 a4 0
+ lw t1 s0 24
+ bne t0 t1 masked_abort
+ raw 0x8cffa7ab
+ lw t0 s0 20
+ sub t0 a5 t0
+ sltiu t0 t0 5
+ beq t0 z masked_abort
+ sw a5 s0 20
+ raw 0x0ff0000f
+ addi a0 s0 96
+ li a1 384
+ li a2 2
+ xcall 0x66c
+ li t0 1
+ sw t0 s0 28
+ raw 0x0ff0000f
+ li a0 2
+ li a1 1
+ call 0x48004bf8
+ raw 0x0ff0000f
+ lw t0 s0 0
+ bne t0 z restore_interrupts
+masked_abort:
+ sw z s0 16
+restore_interrupts:
+ andi s2 s2 8
+ raw 0x30092073
+ j yield_audio
+cancel:
+ sw z s0 16
+yield_audio:
+ mv a0 s1
+ pop 32 ra s0 s1 s2
+ ret
+
+# Signed stereo mix. Ramped 60 ms tones with 70 ms gap at 48/96 kHz.
+# Pitch is doubled for save. 44.1 kHz uses the same samples as 48.
+render:
+ li a4 sine
+ beq a1 z done
+ addi t0 a3 -1
+ sltiu t0 t0 2
+ beq t0 z done
+ lw a5 a2 0
+ addi t0 a5 -1
+ sltiu t0 t0 2
+ beq t0 z done
+ lw a6 a2 4
+ lw a7 a2 8
+ sltiu t0 a7 96
+ beq t0 z done
+ li t1 12480
+ bgeu a6 t1 done
+ li t2 5760
+frame:
+ bgeu a6 t2 advance
+ sub t3 t2 a6
+ addi t3 t3 -1
+ bltu t3 a6 cap
+ mv t3 a6
+cap:
+ sltiu t0 t3 513
+ bne t0 z ready
+ li t3 512
+ready:
+ mv t0 a7
+ lw t4 a2 12
+ beq t4 z pitch
+ slli t0 a7 1
+ sltiu t4 t0 96
+ bne t4 z pitch
+ addi t0 t0 -96
+pitch:
+ slli t0 t0 1
+ add t0 a4 t0
+ lh t0 t0 0
+ mul t3 t0 t3
+ li t4 2
+channel:
+ lw t5 a0 0
+ add t6 t5 t3
+ xor t0 t5 t6
+ bge t0 z write
+ xor t0 t3 t6
+ bge t0 z write
+ srai t6 t5 31
+ li t0 0x7fffffff
+ xor t6 t6 t0
+write:
+ sw t6 a0 0
+ addi a0 a0 4
+ addi t4 t4 -1
+ bne t4 z channel
+ addi a0 a0 -8
+advance:
+ addi a0 a0 8
+ add a7 a7 a3
+ sltiu t0 a7 96
+ bne t0 z tick
+ addi a7 a7 -96
+tick:
+ add a6 a6 a3
+ bne a6 t2 gap
+ addi a5 a5 -1
+ beq a5 z reset
+gap:
+ bltu a6 t1 more
+ li a6 0
+more:
+ addi a1 a1 -1
+ bne a1 z frame
+ j save
+reset:
+ li a6 0
+ li a7 0
+save:
+ sw a5 a2 0
+ sw a6 a2 4
+ sw a7 a2 8
+done:
+ ret
+
+
+end_audio:
