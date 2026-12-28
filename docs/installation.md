@@ -2,12 +2,20 @@
 
 [Button guide](../README.md) · [Readback](readback.md) · [Troubleshooting](#if-something-goes-wrong)
 
+## Automatic preparation
+
+Download [Rays-RC3-Setup.zip](https://github.com/luizsdev/moondrop-rays/releases/download/rc3/Rays-RC3-Setup.zip). Extract the entire folder. On macOS with Python 3, curl and Chrome, open **Prepare.command** or run `zsh Prepare.command` from that directory after reviewing the scripts. Do not bypass system protections. For a terminal-only build, run `python3 -B fetch.py`. Neither preparation method sends device commands. Read the precautions below before step 1 in Chrome.
+
+[fetch.py](../fetch.py) requests the standard Rays catalog from the public MOONDROP Hub service. It accepts only one enabled, non-separated Rays 0.6 entry, downloads from a fixed MOONDROP CDN host and verifies both size and SHA-256 before saving stock.bin. It never selects a newer firmware automatically. No credentials, serial number or USB device are needed. The first run needs Internet access. If the vendor removes the file or changes its contents, preparation stops. An existing mismatched stock.bin is left untouched.
+
+If preparation succeeds, skip the manual build and go to [installation](#install-on-macos). Keep your generated files private.
+
 ## Before touching USB
 
 Use the **standard MOONDROP Rays**. AG Rays, FreeDSP and other models are outside the tested scope. The local workflow targets macOS with Python 3, desktop Google Chrome with WebHID and a direct USB connection. The optional readers use Apple's existing command-line tools. Do not install anything just to run the assembler if Python 3 is already available.
 
 1. Export or write down the settings and curves you want to keep. [Capture the current record](readback.md) if possible. The record is a comparison copy, not a firmware image.
-2. Obtain your own official 0.6 update file from a source you trust. A version string alone cannot establish a match. The Hub may offer to install a version without supplying a standalone file. If you cannot obtain the matching file, stop here.
+2. For a manual offline build only, obtain your own official 0.6 update file from a source you trust. A version string alone cannot establish a match. The Hub may offer to install a version without supplying a standalone file. If you cannot obtain the matching file, stop here.
 3. Download the repository ZIP and extract it, or clone it. In Terminal, change to the extracted directory. Put the official file there as `stock.bin`. Do not use an earlier modified build as input.
 
 ```sh

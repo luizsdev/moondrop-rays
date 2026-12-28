@@ -32,7 +32,13 @@ On one Mac-connected Rays, both fallback curves matched eight out of eight bands
 
 The listening report is subjective. No acoustic response, exact DAC clock, continuous absence of USB packets or phone compatibility was measured. The new English installer was tested against a simulated HID device. Its firmware and outgoing update reports match the earlier installation byte for byte. [Read the evidence and limits](docs/testing.md).
 
-## Build locally
+## [Download the RC3 setup ZIP](https://github.com/luizsdev/moondrop-rays/releases/download/rc3/Rays-RC3-Setup.zip)
+
+Extract the ZIP first. On macOS with Python 3, curl and Chrome, run **Prepare.command** from the extracted folder. It fetches the exact 0.6 update directly from MOONDROP, verifies its hash, builds RC3 locally and opens the installer. Read the [installation guide](docs/installation.md) before selecting the device. Flashing requires manual confirmation.
+
+To prepare the files without opening Chrome, run `python3 -B fetch.py` from the extracted directory. No login, USB connection, Python packages or compiler are needed for preparation. A verified local stock.bin is reused offline.
+
+## Manual offline build
 
 Supply your own exact official 0.6 firmware as `stock.bin` in this directory. The build uses Python 3 and its standard library. It checks the input, generates the patch, and prepares the local installer without accessing USB.
 
