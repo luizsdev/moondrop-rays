@@ -7,14 +7,13 @@
 > [!WARNING]
 > **Experimental, unofficial firmware for the standard MOONDROP Rays on 0.6.** Tested on one unit. A failed write can erase settings or prevent startup. There is no demonstrated recovery if the device stops appearing over USB. Remove the earphones before flashing or testing tones. Keep a separate copy of every curve you care about.
 
-## Download RC3
+## [Download RC3 for Windows and macOS](https://github.com/luizsdev/moondrop-rays/releases/download/rc3/Rays-RC3-Universal.zip)
 
-| Platform | Download | Start here |
-| --- | --- | --- |
-| Windows 10/11 | [Windows ZIP](https://github.com/luizsdev/moondrop-rays/releases/download/rc3/Rays-RC3-Windows.zip) | Extract all, then double-click **Rays-RC3-Windows.html** in Edge or Chrome. No Python required. |
-| macOS | [macOS setup ZIP](https://github.com/luizsdev/moondrop-rays/releases/download/rc3/Rays-RC3-Setup.zip) | Extract, then open **Prepare.command** with Python 3, curl and Chrome available. |
+Choose **Rays-RC3-Universal.zip** on both platforms. No Python, terminal, compiler or administrator access is required. The older platform-specific ZIPs remain available for existing links.
 
-Both installers fetch the exact 0.6 file directly from MOONDROP and verify it before preparing RC3. The Windows page runs in browser memory and requires Internet access on each launch. Opening the page does not change the device. **Step 1 enters update mode.** Read the [installation guide](docs/installation.md) first. The Windows version has passed browser preparation and simulated USB tests. A physical Windows installation remains unverified.
+1. Extract the ZIP and open **Rays-RC3-Universal.html** in desktop **Google Chrome** on Mac or Windows. Microsoft Edge is also an option on Windows. If Safari opens on your Mac, use Finder → Open With → Google Chrome.
+2. Wait for **Integrity verified. Ready to connect.** Internet access is required each time. The page downloads official 0.6 directly from MOONDROP and prepares RC3 in memory.
+3. Read the [installation guide](docs/installation.md) before selecting a device. Opening the file does not touch USB. Step 1 enters update mode. Step 3 asks for confirmation before writing.
 
 ## Button guide
 
@@ -41,18 +40,6 @@ On one Mac-connected Rays, both fallback curves matched eight out of eight bands
 
 The listening report is subjective. No acoustic response, exact DAC clock, continuous absence of USB packets or phone compatibility was measured. The new English installer was tested against a simulated HID device. Its firmware and outgoing update reports match the earlier installation byte for byte. [Read the evidence and limits](docs/testing.md).
 
-## [Download the macOS setup ZIP](https://github.com/luizsdev/moondrop-rays/releases/download/rc3/Rays-RC3-Setup.zip)
+## Development
 
-Extract the ZIP first. On macOS with Python 3, curl and Chrome, run **Prepare.command** from the extracted folder. It fetches the exact 0.6 update directly from MOONDROP, verifies its hash, builds RC3 locally and opens the installer. Read the [installation guide](docs/installation.md) before selecting the device. Flashing requires manual confirmation.
-
-To prepare the files without opening Chrome, run `python3 -B fetch.py` from the extracted directory. No login, USB connection, Python packages or compiler are needed for preparation. A verified local stock.bin is reused offline.
-
-## Manual offline build
-
-Supply your own exact official 0.6 firmware as `stock.bin` in this directory. The build uses Python 3 and its standard library. It checks the input, generates the patch, and prepares the local installer without accessing USB.
-
-```sh
-python3 -B build.py
-```
-
-Read the [installation and rollback guide](docs/installation.md) before opening the generated launcher. The release ZIPs contain no complete vendor firmware, modified firmware image or device dumps. The emergency EQ parameters are part of the source. This project is independent of MOONDROP.
+See [reproducibility and tests](docs/testing.md) for the optional Python build, the USB simulator and browser package generation. The universal installer needs no development tools. Its ZIP contains a patch and instructions. The complete firmware is assembled on your computer.

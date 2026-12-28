@@ -1,7 +1,8 @@
-MOONDROP Rays RC3 | Windows 10/11 | Experimental
+MOONDROP Rays RC3 | Windows 10/11 and macOS | Experimental
 
-1. Extract all files. Double-click Rays-RC3-Windows.html in current desktop
-   Edge or Chrome. If another browser opens, right-click and choose Open with.
+1. Extract all files. Double-click Rays-RC3-Universal.html in current desktop
+   Chrome on either platform or Edge on Windows. If Safari or another browser
+   opens, right-click the HTML file and choose Open With > Google Chrome.
 2. Wait for verification. Internet is required to fetch official 0.6 directly
    from MOONDROP. No Python, compiler, admin access or login is needed.
 3. Only proceed with standard MOONDROP Rays on firmware 0.6. Back up your
@@ -12,5 +13,5 @@ MOONDROP Rays RC3 | Windows 10/11 | Experimental
 
 Settings loss or failure to boot is possible. Recovery is unproven if USB
 enumeration fails. Stop on any error. Do not disable Windows protections.
-The Windows workflow was tested in simulation, not on a physical Windows PC.
+Preparation was tested in Chrome on macOS. USB flashing was simulated.
 https://github.com/luizsdev/moondrop-rays/blob/main/docs/installation.md

@@ -1,8 +1,8 @@
 const fs = require('node:fs')
 const vm = require('node:vm')
 const assert = require('node:assert/strict')
-const windows = process.argv.includes('--windows')
-const source = fs.readFileSync(windows ? 'build/Rays-RC3-Windows.html' : 'build/Install.html','utf8').split('<script>')[1].split('</script>')[0]
+const universal = process.argv.includes('--universal')
+const source = fs.readFileSync(universal ? 'build/Rays-RC3-Universal.html' : 'build/Install.html','utf8').split('<script>')[1].split('</script>')[0]
 const mock = fs.readFileSync('tests/mock.js','utf8')
 let fault = ''
 async function fakeFetch(url, options) {
@@ -21,7 +21,7 @@ async function fakeFetch(url, options) {
   if (fault === 'hash') stock[100] ^= 1
   return new Response(stock)
 }
-const context = {process, windows, setFault: value => {fault=value}, TextDecoder, AbortSignal,
+const context = {process, universal, setFault: value => {fault=value}, TextDecoder, AbortSignal,
   fetch:process.argv.includes('--live') ? fetch : fakeFetch, Buffer, assert, require, crypto:require('node:crypto').webcrypto, console, atob, setTimeout, clearTimeout, Uint8Array, DataView}
 vm.runInNewContext(mock + '\n' + source + '\n' + `;(async()=>{
   await ready
@@ -29,7 +29,7 @@ vm.runInNewContext(mock + '\n' + source + '\n' + `;(async()=>{
   const click = async id => {assert(!ui(id).disabled); await ui(id).onclick()}
   assert(!ui('enter').disabled, ui('log').textContent)
   assert.equal(reports.length,0)
-  if (windows && !process.argv.includes('--live')) {
+  if (universal && !process.argv.includes('--live')) {
     for (const mode of ['duplicate','path','hash']) {
       setFault(mode)
       await assert.rejects(stockImage, /unique|verify/)

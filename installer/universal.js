@@ -36,7 +36,7 @@ async function stockImage() {
 }
 
 async function prepare() {
-  if (!navigator.hid || !crypto.subtle) throw Error('Open this file in current desktop Edge or Chrome with WebHID enabled.')
+  if (!navigator.hid || !crypto.subtle) throw Error('Open this file in desktop Chrome on macOS or Windows, or Edge on Windows. WebHID is required.')
   const image = await stockImage()
   log('Verifying RC3 and the USB report stream…')
   // Reconstruct both factory tables in the FPS2 reference from the verified input.

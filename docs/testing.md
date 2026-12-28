@@ -25,7 +25,7 @@ Earlier RC1 and RC2.1 sessions showed loss of the settings record. RC2.2 added a
 
 ## Offline checks
 
-Provide the exact stock file described in [installation](installation.md). Python uses only its standard library. The optional installer test uses Node.js 22 or newer with built-in Web Crypto and zlib CRC32. Run from the repository root.
+For maintainers only, obtain the exact 443,320-byte official 0.6 update as `stock.bin` in the repository root. Its SHA-256 must be `45983c5596012b77f84542b06517ea546ee81d4ac232d5e236a7c12c63d32189`. Alternatively, run `python3 -B fetch.py` to obtain it from the Hub and run the local build. Keep generated firmware files private. Python uses only its standard library. The optional installer test uses Node.js 22 or newer with built-in Web Crypto and zlib CRC32. Run from the repository root.
 
 ```sh
 python3 -B build.py
@@ -40,14 +40,14 @@ The English installer test uses fake devices in memory. It exercises refusal of 
 
 The [simulated WAV](../assets/rc3-tones.wav) plays switch A, switch B, save A and save B in that order. It is deliberately quiet. Do not raise system volume to calibrate the earphones against it.
 
-## Windows browser package
+## Universal browser package
 
-End users need only the Windows ZIP, a current WebHID-capable desktop browser and Internet access. The following commands are for maintainers with the pinned stock.bin and the development tools above.
+End users need only the universal ZIP, a current WebHID-capable desktop browser and Internet access. The following commands are for maintainers with the pinned stock.bin and the development tools above.
 
 ```sh
-python3 -B windows.py
-node tests/installer.js --windows
-node tests/installer.js --windows --live
+python3 -B universal.py
+node tests/installer.js --universal
+node tests/installer.js --universal --live
 ```
 
 The offline test covers a duplicate catalog entry, a malformed file path, a corrupted stock image, fallback to the second CDN and simulated USB responses. The live variant downloads from MOONDROP but still uses simulated HID. The local HTML also reached the verified, ready-to-connect state in headless Chrome on macOS. No physical Windows flash or Edge session was performed. The published installer contains only patch data and reconstructs the factory tables from the verified download. Both the final image and the complete report stream must match the RC3 hashes before the first button becomes available.
