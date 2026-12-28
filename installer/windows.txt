@@ -1,0 +1,16 @@
+MOONDROP Rays RC3 | Windows 10/11 | Experimental
+
+1. Extract all files. Double-click Rays-RC3-Windows.html in current desktop
+   Edge or Chrome. If another browser opens, right-click and choose Open with.
+2. Wait for verification. Internet is required to fetch official 0.6 directly
+   from MOONDROP. No Python, compiler, admin access or login is needed.
+3. Only proceed with standard MOONDROP Rays on firmware 0.6. Back up your
+   curves. Remove the earphones, lower volume, pause playback, close the Hub
+   and connect only one Rays directly. Disconnect other USB20 devices.
+4. Select MOONDROP Rays, then the newly appeared USB20. Confirm only when
+   ready. Do not unplug or refresh. Wait for 1128 replies and device restart.
+
+Settings loss or failure to boot is possible. Recovery is unproven if USB
+enumeration fails. Stop on any error. Do not disable Windows protections.
+The Windows workflow was tested in simulation, not on a physical Windows PC.
+https://github.com/luizsdev/moondrop-rays/blob/main/docs/installation.md

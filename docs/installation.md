@@ -2,7 +2,16 @@
 
 [Button guide](../README.md) · [Readback](readback.md) · [Troubleshooting](#if-something-goes-wrong)
 
-## Automatic preparation
+## Windows 10 and 11
+
+1. [Download Rays-RC3-Windows.zip](https://github.com/luizsdev/moondrop-rays/releases/download/rc3/Rays-RC3-Windows.zip). Choose **Extract All** in File Explorer. The archive contains the installer page and START-HERE.txt.
+2. Read the precautions below. Double-click **Rays-RC3-Windows.html**. If necessary, use **Open with** and select current desktop Microsoft Edge or Google Chrome. No Python, terminal, compiler or administrator privileges are required.
+3. Wait for **Integrity verified. Ready to connect.** The page checks the public Hub catalog, fetches 0.6 from MOONDROP, applies the patch in memory and verifies the firmware and all outgoing reports. Opening the page does not request a device. The page requires Internet access each time it opens.
+4. Follow the [three USB steps](#usb-steps-for-both-platforms). The Windows page replaces the macOS launcher. Do not run the source build commands.
+
+If a download, hash or browser permission fails, stop before entering update mode. Check connectivity and confirm the file opened in a supported desktop browser. Do not disable browser or OS protections. The optional command-line readback tools are macOS-only. On Windows you can check the Hub's reported EQ after reconnecting, but it cannot prove the full record is intact. Do not attempt the FF recovery based on a missing beep or stale selection alone.
+
+## Automatic preparation on macOS
 
 Download [Rays-RC3-Setup.zip](https://github.com/luizsdev/moondrop-rays/releases/download/rc3/Rays-RC3-Setup.zip). Extract the entire folder. On macOS with Python 3, curl and Chrome, open **Prepare.command** or run `zsh Prepare.command` from that directory after reviewing the scripts. Do not bypass system protections. For a terminal-only build, run `python3 -B fetch.py`. Neither preparation method sends device commands. Read the precautions below before step 1 in Chrome.
 
@@ -12,7 +21,7 @@ If preparation succeeds, skip the manual build and go to [installation](#install
 
 ## Before touching USB
 
-Use the **standard MOONDROP Rays**. AG Rays, FreeDSP and other models are outside the tested scope. The local workflow targets macOS with Python 3, desktop Google Chrome with WebHID and a direct USB connection. The optional readers use Apple's existing command-line tools. Do not install anything just to run the assembler if Python 3 is already available.
+Use the **standard MOONDROP Rays**. AG Rays, FreeDSP and other models are outside the tested scope. The manual workflow targets macOS with Python 3, desktop Google Chrome with WebHID and a direct USB connection. The optional readers use Apple's existing command-line tools. Do not install anything just to run the assembler if Python 3 is already available.
 
 1. Export or write down the settings and curves you want to keep. [Capture the current record](readback.md) if possible. The record is a comparison copy, not a firmware image.
 2. For a manual offline build only, obtain your own official 0.6 update file from a source you trust. A version string alone cannot establish a match. The Hub may offer to install a version without supplying a standalone file. If you cannot obtain the matching file, stop here.
@@ -40,6 +49,10 @@ zsh build/Open.command
 ```
 
 The launcher serves only the generated page on a random loopback port and exits after one successful request or a timeout. Opening the page does not send HID commands.
+
+## USB steps for both platforms
+
+Remove earphones, lower volume, pause playback, close other HID clients and connect only the target Rays. Keep the cable connected and the page open until the device restarts.
 
 | Step | What to select | What changes |
 | --- | --- | --- |

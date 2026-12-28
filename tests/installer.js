@@ -1,14 +1,41 @@
 const fs = require('node:fs')
 const vm = require('node:vm')
 const assert = require('node:assert/strict')
-const source = fs.readFileSync('build/Install.html','utf8').split('<script>')[1].split('</script>')[0]
+const windows = process.argv.includes('--windows')
+const source = fs.readFileSync(windows ? 'build/Rays-RC3-Windows.html' : 'build/Install.html','utf8').split('<script>')[1].split('</script>')[0]
 const mock = fs.readFileSync('tests/mock.js','utf8')
-const context = {Buffer, assert, require, crypto:require('node:crypto').webcrypto, console, atob, setTimeout, clearTimeout, Uint8Array, DataView}
+let fault = ''
+async function fakeFetch(url, options) {
+  assert.equal(options.credentials, 'omit')
+  assert.equal(options.redirect, 'error')
+  const target = new URL(url)
+  if (target.hostname === 'cdn-service.moondroplab.tech') {
+    const entry = {status:1, name:'Rays 0.6', type:'CONFIG', isSeparatedVersion:false,
+      version:'0.6', file:fault === 'path' ? '../other.bin' : 'ota-config-file/test.bin'}
+    return new Response(JSON.stringify({code:0,data:fault === 'duplicate' ? [entry,entry] : [entry]}))
+  }
+  assert.equal(target.pathname, '/ota-config-file/test.bin')
+  if (target.hostname === 'kaigai.cdn.moondroplab.tech') throw Error('test fallback')
+  assert.equal(target.hostname, 'cdn.moondroplab.tech')
+  const stock = fs.readFileSync('stock.bin')
+  if (fault === 'hash') stock[100] ^= 1
+  return new Response(stock)
+}
+const context = {process, windows, setFault: value => {fault=value}, TextDecoder, AbortSignal,
+  fetch:process.argv.includes('--live') ? fetch : fakeFetch, Buffer, assert, require, crypto:require('node:crypto').webcrypto, console, atob, setTimeout, clearTimeout, Uint8Array, DataView}
 vm.runInNewContext(mock + '\n' + source + '\n' + `;(async()=>{
   await ready
   const ui = id => document.getElementById(id)
   const click = async id => {assert(!ui(id).disabled); await ui(id).onclick()}
+  assert(!ui('enter').disabled, ui('log').textContent)
   assert.equal(reports.length,0)
+  if (windows && !process.argv.includes('--live')) {
+    for (const mode of ['duplicate','path','hash']) {
+      setFault(mode)
+      await assert.rejects(stockImage, /unique|verify/)
+    }
+    setFault('')
+  }
   assert(ui('pair').disabled && ui('flash').disabled)
   data[10]^=1
   await assert.rejects(check,/integrity/)

@@ -39,3 +39,15 @@ The Python harness executes the generated words using a subset interpreter. It c
 The English installer test uses fake devices in memory. It exercises refusal of an incorrect version, cancellation, corrupted data, a bad acknowledgement, and a full transfer. The SHA-256 of the concatenated padded outgoing reports is `9b8dbf4050c89472e9236c7196381ccba2a95fd481eca63b86673dcb3b58705d`. The physical session used the earlier local installer with that same stream. The published English client has not itself been used to flash hardware.
 
 The [simulated WAV](../assets/rc3-tones.wav) plays switch A, switch B, save A and save B in that order. It is deliberately quiet. Do not raise system volume to calibrate the earphones against it.
+
+## Windows browser package
+
+End users need only the Windows ZIP, a current WebHID-capable desktop browser and Internet access. The following commands are for maintainers with the pinned stock.bin and the development tools above.
+
+```sh
+python3 -B windows.py
+node tests/installer.js --windows
+node tests/installer.js --windows --live
+```
+
+The offline test covers a duplicate catalog entry, a malformed file path, a corrupted stock image, fallback to the second CDN and simulated USB responses. The live variant downloads from MOONDROP but still uses simulated HID. The local HTML also reached the verified, ready-to-connect state in headless Chrome on macOS. No physical Windows flash or Edge session was performed. The published installer contains only patch data and reconstructs the factory tables from the verified download. Both the final image and the complete report stream must match the RC3 hashes before the first button becomes available.
